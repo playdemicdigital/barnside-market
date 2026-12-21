@@ -94,6 +94,22 @@ function prepRig(model, def) {
 const textures = new THREE.TextureLoader();
 const scaled = (ints, k, Type = Float32Array) => { const out = new Type(ints.length); for (let i = 0; i < ints.length; i++) out[i] = ints[i] * k; return out; };
 
+/**
+ * The walk clip moves the hips forward and jumps back when it loops, which pulls the body away from
+ * whatever the character carries. Remove that steady drift so the walk plays on the spot; the game
+ * moves the character itself. The bobbing within a step is kept.
+ */
+function inPlace(times, values) {
+  const n = times.length, last = (n - 1) * 3, span = times[n - 1] - times[0];
+  if (n < 2 || span <= 0) return values;
+  const out = values.slice();
+  for (let k = 0; k < 3; k++) {
+    const drift = values[last + k] - values[k];
+    for (let i = 0; i < n; i++) out[i * 3 + k] -= drift * (times[i] - times[0]) / span;
+  }
+  return out;
+}
+
 /** Fetch models/<name>.json and build { scene, animations } from its numbers. */
 async function loadModel(name) {
   const res = await fetch(`models/${name}.json`);
@@ -130,7 +146,8 @@ async function loadModel(name) {
   const TRACK = { translation: ['position', THREE.VectorKeyframeTrack], rotation: ['quaternion', THREE.QuaternionKeyframeTrack], scale: ['scale', THREE.VectorKeyframeTrack] };
   const animations = d.clips.map(c => new THREE.AnimationClip(c.name, -1, c.tracks.map(t => {
     const [prop, Track] = TRACK[t.path];
-    return new Track(`n${t.node}.${prop}`, t.times, t.values, t.step ? THREE.InterpolateDiscrete : THREE.InterpolateLinear);
+    const values = c.name === 'walk' && t.path === 'translation' ? inPlace(t.times, t.values) : t.values;
+    return new Track(`n${t.node}.${prop}`, t.times, values, t.step ? THREE.InterpolateDiscrete : THREE.InterpolateLinear);
   })));
   return { scene, animations };
 }

@@ -49,6 +49,9 @@ svg.ic { width: 20px; height: 20px; flex: none; display: block; }
 .pad .name { font-size: 12px; background: var(--ink); color: var(--paper); padding: 3px 8px; border-radius: 999px; }
 .pad .cost { display: flex; align-items: center; gap: 4px; font-size: 19px; color: #fff; text-shadow: 0 2px 0 var(--ink), 0 -1px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink); }
 .full { background: var(--tomato); color: #fff; border: 2px solid var(--ink); border-radius: 8px; padding: 3px 8px; box-shadow: 0 2px 0 var(--ink); letter-spacing: .06em; }
+.ring { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; border: 2.5px solid var(--ink); box-shadow: 0 2px 0 var(--ink); background: conic-gradient(var(--leaf) calc(var(--p, 0) * 360deg), #fff 0); }
+.ring::before { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: var(--paper); border: 2px solid var(--ink); }
+.ring svg.ic { position: relative; width: 18px; height: 18px; }
 .rise span { display: block; font-size: 20px; color: #fff; text-shadow: 0 2px 0 var(--ink), 0 -1px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink); animation: rise 1s ease-out forwards; }
 @keyframes rise { from { transform: translateY(0); opacity: 1; } to { transform: translateY(-46px); opacity: 0; } }
 

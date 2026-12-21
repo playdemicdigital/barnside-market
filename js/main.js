@@ -615,7 +615,7 @@ class Customer {
       this.atTill = there && i === 0;
       if (this.atTill && attended()) {
         this.payT += dt;
-        if (this.payT >= 0.55) this.pay();
+        if (this.payT >= (cashier ? PAY_CASHIER : PAY_FARMER)) this.pay();
       }
     } else if (this.state === 'leave') {
       if (walkTo(this, 18, this.lz, 3.4, dt)) this.dead = true;
@@ -646,6 +646,7 @@ class Customer {
   }
   remove() { this.pile.clear(); scene.remove(this.actor.group); this.label.remove(); }
 }
+const PAY_CASHIER = 0.55, PAY_FARMER = 0.8; // seconds to ring up one customer
 function attended() { return !!cashier || (Math.abs(player.x - TILL.x) < 1.7 && player.z > COUNTER.z + 0.3 && player.z < COUNTER.z + 2.3); }
 let spawnT = 1.5;
 function updateCustomers(dt) {
@@ -872,7 +873,7 @@ function computeHint() {
 }
 
 // ---------- cutscene: when the goal becomes affordable, the camera glides to its pad and back
-const cut = { on: false, t: 0, go: 1, x: 0, z: 0, pad: null };
+const cut = { on: false, t: 0, go: 1, x: 0, z: 0, fromX: 0, fromZ: 0, pad: null };
 const CUT_HOLD = 1.2, CUT_BACK = 0.8;
 function maybeCutscene() {
   if (cut.on || !tutorialDone()) return;
@@ -883,7 +884,7 @@ function maybeCutscene() {
   seen[goal.def.id] = 1;
   const dist = Math.hypot(goal.def.x - player.x, goal.def.z - player.z);
   if (dist < 5) return; // already standing next to it
-  Object.assign(cut, { on: true, t: 0, go: clamp(dist / 20, 0.7, 1.3), x: clamp(goal.def.x, -9, 9), z: goal.def.z + 1.2, pad: goal });
+  Object.assign(cut, { on: true, t: 0, go: clamp(dist / 18, 0.8, 1.4), x: clamp(goal.def.x, -9, 9), z: goal.def.z + 1.2, fromX: camTarget.x, fromZ: camTarget.z, pad: goal });
   toast(`You can afford it: ${goal.def.name}!`);
   sfx.goal();
 }
@@ -893,8 +894,9 @@ function updateCutscene(dt) {
   if (!state.paused) cut.t += dt;
   const ease = k => k * k * (3 - 2 * k);
   const t = cut.t, back = t - cut.go - CUT_HOLD;
-  const k = t < cut.go ? ease(t / cut.go) : back < 0 ? 1 : 1 - ease(Math.min(1, back / CUT_BACK));
-  const hx = clamp(player.x, -9, 9), hz = player.z;
+  // out: from where the camera was when the cutscene began; back: to the (standing) farmer
+  const out = t < cut.go, k = out ? ease(t / cut.go) : back < 0 ? 1 : 1 - ease(Math.min(1, back / CUT_BACK));
+  const hx = out ? cut.fromX : clamp(player.x, -9, 9), hz = out ? cut.fromZ : player.z;
   camTarget.x = hx + (cut.x - hx) * k; camTarget.z = hz + (cut.z - hz) * k;
   if (pads.has(cut.pad.def.id)) cut.pad.group.scale.setScalar(back < 0 && t > cut.go ? 1 + Math.abs(Math.sin((t - cut.go) * 7)) * 0.12 : 1);
   if (back >= CUT_BACK) cut.on = false;
@@ -927,7 +929,7 @@ function updateGuide(dt) {
 
 // ================================================================ HUD
 let shownMoney = 0;
-let fullLabel;
+let fullLabel, ringLabel;
 function updateHud(dt) {
   shownMoney += (state.money - shownMoney) * Math.min(1, dt * 12);
   if (Math.abs(state.money - shownMoney) < 0.6) shownMoney = state.money;
@@ -940,6 +942,13 @@ function updateHud(dt) {
   for (const it of carry.items) top += ITEM[it.type].h;
   fullLabel.pos.set(player.x, Math.max(2.1, top + 0.5), player.z);
   for (const s of Object.values(stalls)) stallLabel(s);
+  // checkout progress ring above the farmer while they ring someone up
+  const front = queue[0];
+  ringLabel.show = !cashier && !!front && front.atTill && attended();
+  if (ringLabel.show) {
+    ringLabel.pos.set(player.x, carry.full ? fullLabel.pos.y + 0.75 : 2.55, player.z);
+    ringLabel.el.style.setProperty('--p', Math.min(1, front.payT / PAY_FARMER).toFixed(3));
+  }
 }
 let toastT = 0;
 function toast(text) {
@@ -1084,6 +1093,8 @@ function buildWorld() {
   player.actor.group.add(rack);
   carry = new Pile(player.actor.group, 6, stackSlot(0, 0.4, -0.66));
   fullLabel = addLabel('full', 0, 2.4, 0, 'FULL');
+  ringLabel = addLabel('ring', 0, 2.55, 0, ICON.cash);
+  ringLabel.show = false;
 
   addField('wheat');
   addStall('wheat');
@@ -1166,7 +1177,7 @@ function boot(data) {
   btn.disabled = false;
   btn.textContent = d && (d.built?.length || d.money) ? 'Keep farming' : 'Start farming';
   $('loadBar').hidden = true;
-  window.__game = { state, player, stalls, pens, fields, pads, customers, queue, helpers, get carry() { return carry; }, get cashPile() { return cashPile; }, joy, save, serialize, CAM_OFF, CAM_LOOK, cut };
+  window.__game = { state, player, stalls, pens, fields, pads, customers, queue, helpers, get carry() { return carry; }, get cashPile() { return cashPile; }, joy, save, serialize, CAM_OFF, CAM_LOOK, cut, camTarget };
 }
 
 resize();
