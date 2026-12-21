@@ -13,7 +13,8 @@ ring up customers at the counter, collect the cash and stand on a pad to build s
 - `js/main.js` – game logic (world, customers, helpers, save)
 - `js/build.js` – built-in shapes (fences, pads, fallbacks for every model)
 - `js/assets.js` – model list and loader
-- `js/audio.js` – synthesised sound effects
+- `js/audio.js` – synthesised sound effects and the music player
+- `audio/bgm.mp3` – background music (looped)
 - `models/` – each model is a `.json` file of mesh numbers plus a `.jpg` texture
 - `sw.js`, `manifest.webmanifest`, `icons/` – PWA install and offline support
 - `vendor/` – three.js (MIT)

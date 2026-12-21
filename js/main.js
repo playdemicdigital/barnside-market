@@ -3,10 +3,10 @@ import * as THREE from '../vendor/three.module.min.js';
 import {
   MAT, C, ITEM, CROP, P, box, mesh, makeItem, setItemModel, makeCharacter, animateCharacter, makeChicken, makeCow,
   makeStall, makeCounter, makeCashPad, makePen, makeTrough, makeTray, makePad, makeCompost, makeScenery,
-  makeMarketFloor, makeArrow, makeGuide,
+  makeMarketFloor, makeArrow, makeGuide, makeGrassTexture,
 } from './build.js';
 import * as Assets from './assets.js';
-import { audio, sfx } from './audio.js';
+import { audio, sfx, bgm } from './audio.js';
 
 // ================================================================ data
 const SAVE_KEY = 'barnside-market-v1';
@@ -108,7 +108,10 @@ Object.assign(sun.shadow.camera, { left: -27, right: 27, top: 27, bottom: -27, n
 sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
 
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), new THREE.MeshLambertMaterial({ color: C.grass }));
+const grassTex = makeGrassTexture();
+grassTex.repeat.set(260 / 16, 260 / 16); // one tile covers 16 x 16 units
+grassTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), new THREE.MeshLambertMaterial({ map: grassTex }));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
 scene.add(ground);
 
@@ -737,10 +740,13 @@ class Helper {
         this.dir = 0;
         if (!this.pile.has('wheat')) this.mode = 'think';
         else if (!pen.feeder.full) move(this.pile, pen.feeder, 'wheat');
+        // trough is full: clear the tray to the stall first (carrying the wheat along), then come back
+        else if (pen.tray.count && s && !s.pile.full) this.mode = 'collect';
       });
       else if (this.mode === 'collect') this.work(dt, pen.tx, pen.tz - 0.95, () => {
         this.dir = 0;
-        if (this.pile.count >= this.cap || pen.tray.count === 0) this.mode = this.pile.count ? 'deliver' : 'think';
+        const have = this.pile.items.reduce((n, it) => n + (it.type === pen.product), 0);
+        if (have >= this.cap || pen.tray.count === 0) this.mode = have ? 'deliver' : 'think';
         else move(pen.tray, this.pile, pen.product);
       });
       else if (this.mode === 'deliver') this.work(dt, s.x + this.side, s.z + 1.3, () => {
@@ -869,7 +875,7 @@ function computeHint() {
   if (!goal) return { html: '', target: null };
   const left = goal.def.cost - goal.paid;
   if (state.money >= left) return { html: `Go to the pad: ${goal.def.name}`, target: at(goal.def.x, goal.def.z, 1.9) };
-  return { html: `Goal: ${goal.def.name}${ICON.cash}<b>${state.money}/${left}</b>`, target: null, quiet: true };
+  return { goal: { name: goal.def.name, have: goal.paid + state.money, cost: goal.def.cost }, html: '', target: null, quiet: true };
 }
 
 // ---------- cutscene: when the goal becomes affordable, the camera glides to its pad and back
@@ -909,7 +915,14 @@ function updateGuide(dt) {
     hintT = 0.25;
     hint = computeHint();
     const el = $('hint');
-    if (shownHint !== hint.html) { shownHint = hint.html; el.innerHTML = hint.html; }
+    if (hint.goal) {
+      // goal name on top, cash progress bar underneath
+      const key = 'goal:' + hint.goal.name;
+      if (shownHint !== key) { shownHint = key; el.innerHTML = `<span>Goal: ${hint.goal.name}</span><span class="gbar"><i></i><b></b></span>`; }
+      el.querySelector('i').style.width = Math.min(100, hint.goal.have / hint.goal.cost * 100).toFixed(1) + '%';
+      const text = `${hint.goal.have}/${hint.goal.cost}`, b = el.querySelector('b');
+      if (b.dataset.t !== text) { b.dataset.t = text; b.innerHTML = ICON.cash + text; }
+    } else if (shownHint !== hint.html) { shownHint = hint.html; el.innerHTML = hint.html; }
     el.classList.toggle('quiet', !!hint.quiet);
   }
   const t = hint.target;
@@ -919,11 +932,11 @@ function updateGuide(dt) {
   arrow.position.set(t.x, t.y + Math.sin(state.time * 5) * 0.25, t.z);
   arrow.rotation.y += dt * 2.5;
   const dx = t.x - player.x, dz = t.z - player.z, d = Math.hypot(dx, dz);
-  if (d > 6 && !cut.on) {
+  if (d > 4 && !cut.on) {
     guide.visible = true;
-    guide.position.set(player.x + dx / d * 1.6, floorY(player.x, player.z) + 0.1, player.z + dz / d * 1.6);
+    guide.position.set(player.x, floorY(player.x, player.z) + 0.13, player.z);
     guide.rotation.y = Math.atan2(-dx, -dz);
-    guide.scale.setScalar(1 + Math.sin(state.time * 6) * 0.12);
+    guide.userData.head.position.z = -Math.abs(Math.sin(state.time * 5)) * 0.22; // the arrowhead nudges outward
   }
 }
 
@@ -1011,7 +1024,7 @@ function serialize() {
   for (const it of cashPile.items) pile += it.value;
   return {
     v: 1, money: state.money, built: [...state.built], paid: state.paid, flags: state.flags, stock, pen, pile,
-    carry: carry.types(), muted: audio.muted, x: +player.x.toFixed(2), z: +player.z.toFixed(2),
+    carry: carry.types(), muted: audio.muted, musicOff: !bgm.on, x: +player.x.toFixed(2), z: +player.z.toFixed(2),
   };
 }
 function save() {
@@ -1032,7 +1045,7 @@ function applySave(d) {
   for (const t of d.carry || []) if (ITEM[t] && !carry.full) carry.add(t);
   let pile = d.pile | 0;
   while (pile > 0) { const v = Math.min(pile, 10); cashPile.add('cash', null, v); pile -= v; if (cashPile.count >= 96) { cashPile.items[95].value += pile; break; } }
-  audio.muted = !!d.muted;
+  audio.muted = !!d.muted; bgm.on = !d.musicOff;
   if (Number.isFinite(d.x) && Number.isFinite(d.z)) { player.x = d.x; player.z = d.z; }
 }
 
@@ -1143,7 +1156,8 @@ function loop(now) {
 
 // ================================================================ menus and boot
 function setPaused(p) { state.paused = p; if (p) joyEnd(); }
-const soundLabel = () => { $('soundBtn').textContent = 'Sound: ' + (audio.muted ? 'off' : 'on'); };
+const soundLabel = () => { $('soundBtn').textContent = 'Sound: ' + (audio.muted ? 'off' : 'on'); $('musicBtn').textContent = 'Music: ' + (bgm.on ? 'on' : 'off'); };
+$('musicBtn').addEventListener('click', () => { bgm.on = !bgm.on; if (bgm.on) bgm.play(); else bgm.pause(); soundLabel(); save(); });
 $('menuBtn').addEventListener('click', () => { audio.unlock(); soundLabel(); $('resetBtn').textContent = 'Start over'; $('menu').hidden = false; setPaused(true); });
 $('resumeBtn').addEventListener('click', () => { $('menu').hidden = true; setPaused(false); });
 $('soundBtn').addEventListener('click', () => { audio.muted = !audio.muted; soundLabel(); save(); });
@@ -1156,10 +1170,14 @@ $('resetBtn').addEventListener('click', () => {
 });
 $('startBtn').addEventListener('click', () => {
   audio.unlock();
+  bgm.play();
+  state.started = true;
   $('start').hidden = true;
   setPaused(false);
 });
-addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+addEventListener('visibilitychange', () => {
+  if (document.hidden) { save(); bgm.pause(); } else if (state.started) bgm.play();
+});
 addEventListener('pagehide', save);
 
 let booted = false;
@@ -1177,7 +1195,7 @@ function boot(data) {
   btn.disabled = false;
   btn.textContent = d && (d.built?.length || d.money) ? 'Keep farming' : 'Start farming';
   $('loadBar').hidden = true;
-  window.__game = { state, player, stalls, pens, fields, pads, customers, queue, helpers, get carry() { return carry; }, get cashPile() { return cashPile; }, joy, save, serialize, CAM_OFF, CAM_LOOK, cut, camTarget };
+  window.__game = { state, player, stalls, pens, fields, pads, customers, queue, helpers, get carry() { return carry; }, get cashPile() { return cashPile; }, joy, save, serialize, CAM_OFF, CAM_LOOK, cut, camTarget, bgm };
 }
 
 resize();

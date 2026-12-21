@@ -380,8 +380,7 @@ export function makeScenery(L, { trees = true, barn = true, treeSpots = [] } = {
   flat.push(P(box(60, 0.03, 2.8), C.dirt, [0, 0.012, L.laneZ]));
   for (const z of [3, 11.5, 19]) flat.push(P(box(9, 0.03, 1.4), C.dirt, [0, 0.014, z]));
   for (let i = 0; i < 46; i++) {
-    const x = (r() - 0.5) * 60, z = -30 + r() * 64, s = 0.8 + r() * 1.8;
-    flat.push(P(cyl(s, s, 0.02, 9), C.grassDark, [x, 0.008, z]));
+    r(); r(); r(); // (the lawn texture replaced the old dark patches; keep the random sequence so trees stay put)
   }
   g.add(mesh(flat, { cast: false, receive: true }));
 
@@ -462,9 +461,9 @@ export function makeMarketFloor(w, d) {
   return g;
 }
 
-const ARROW_BLUE = 0x1f6bff;
+const ARROW_GREEN = 0x0fae4b;
 
-/** Bouncing arrow that points down at the next thing to do. Unlit blue with a white outline. */
+/** Bouncing arrow that points down at the next thing to do. Unlit green with a white outline. */
 export function makeArrow() {
   const geo = merge([
     P(cone(0.42, 0.62, 4), 0xffffff, [0, 0, 0], [Math.PI, Math.PI / 4, 0]),
@@ -473,26 +472,70 @@ export function makeArrow() {
   geo.translate(0, -0.25, 0); // centre it so the outline grows evenly
   const g = new THREE.Group();
   const outline = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide }));
-  outline.scale.setScalar(1.28);
-  const body = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: ARROW_BLUE }));
+  outline.scale.setScalar(1.32);
+  const body = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: ARROW_GREEN }));
   g.add(outline, body);
   g.traverse(o => { o.renderOrder = 3; });
   return g;
 }
 
-/** Flat arrow on the ground near the farmer that points toward a far-away goal. */
+/**
+ * Direction marker on the ground: a ring around the farmer's feet with an arrowhead on it that
+ * points toward a far-away goal (tip toward -z; turn the group to aim it).
+ */
 export function makeGuide() {
-  const shape = new THREE.Shape();
-  shape.moveTo(0, 0.6); shape.lineTo(0.46, 0); shape.lineTo(0.18, 0); shape.lineTo(0.18, -0.5);
-  shape.lineTo(-0.18, -0.5); shape.lineTo(-0.18, 0); shape.lineTo(-0.46, 0); shape.closePath();
-  const geo = new THREE.ShapeGeometry(shape);
-  geo.rotateX(-Math.PI / 2); // lies flat, tip toward -z
+  const white = new THREE.MeshBasicMaterial({ color: 0xffffff }), green = new THREE.MeshBasicMaterial({ color: ARROW_GREEN });
+  const flat = geo => { geo.rotateX(-Math.PI / 2); return geo; };
   const g = new THREE.Group();
-  const rim = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
-  rim.scale.set(1.4, 1, 1.28); rim.position.z = -0.02;
-  const body = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: ARROW_BLUE }));
-  body.position.y = 0.012;
-  g.add(rim, body);
+  const ringRim = new THREE.Mesh(flat(new THREE.RingGeometry(0.98, 1.3, 56)), white);
+  const ring = new THREE.Mesh(flat(new THREE.RingGeometry(1.05, 1.23, 56)), green);
+  ring.position.y = 0.012;
+  // a notched dart, so the pointing end is unmistakable from any angle
+  const dart = (tip, base, half, notch) => {
+    const sh = new THREE.Shape();
+    sh.moveTo(0, tip); sh.lineTo(half, base); sh.lineTo(0, notch); sh.lineTo(-half, base); sh.closePath();
+    return flat(new THREE.ShapeGeometry(sh));
+  };
+  const head = new THREE.Group();
+  const headRim = new THREE.Mesh(dart(2.5, 1.22, 0.66, 1.56), white);
+  const headFill = new THREE.Mesh(dart(2.3, 1.36, 0.5, 1.66), green);
+  headFill.position.y = 0.012;
+  head.add(headRim, headFill);
+  g.add(ringRim, ring, head);
   g.traverse(o => { o.renderOrder = 2; });
+  g.userData.head = head;
   return g;
+}
+
+/** Tileable lawn texture: a soft mown checker with scattered light and dark tufts. */
+export function makeGrassTexture() {
+  const S = 512, cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const c = cv.getContext('2d'), r = rng(11);
+  c.fillStyle = '#8fcf5f'; c.fillRect(0, 0, S, S);
+  c.fillStyle = 'rgba(255, 255, 255, 0.06)';
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2 === 0) c.fillRect(i * S / 4, j * S / 4, S / 4, S / 4);
+  // draw everything nine times so shapes that cross an edge wrap around
+  const wrapped = draw => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) draw(ox, oy); };
+  for (let i = 0; i < 16; i++) { // broad soft patches
+    const x = r() * S, y = r() * S, rad = 26 + r() * 44, dark = r() > 0.45;
+    c.fillStyle = dark ? 'rgba(86, 160, 62, 0.09)' : 'rgba(205, 240, 150, 0.1)';
+    wrapped((ox, oy) => { c.beginPath(); c.ellipse(x + ox, y + oy, rad, rad * (0.6 + r() * 0.3), 0, 0, 6.3); c.fill(); });
+  }
+  c.lineCap = 'round'; c.lineWidth = 3;
+  for (let i = 0; i < 170; i++) { // tufts of three blades
+    const x = r() * S, y = r() * S, h = 7 + r() * 6, light = r() > 0.5;
+    c.strokeStyle = light ? 'rgba(196, 238, 140, 0.6)' : 'rgba(92, 166, 64, 0.5)';
+    wrapped((ox, oy) => {
+      c.beginPath();
+      c.moveTo(x + ox, y + oy); c.lineTo(x + ox - 4, y + oy - h * 0.8);
+      c.moveTo(x + ox, y + oy); c.lineTo(x + ox + 1, y + oy - h);
+      c.moveTo(x + ox, y + oy); c.lineTo(x + ox + 5, y + oy - h * 0.7);
+      c.stroke();
+    });
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }

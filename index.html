@@ -68,7 +68,11 @@ svg.ic { width: 20px; height: 20px; flex: none; display: block; }
 #hint:empty { opacity: 0; }
 #hint svg.ic { display: inline-block; width: 18px; height: 18px; vertical-align: -4px; margin: 0 3px 0 8px; }
 #hint b { font-weight: 800; font-variant-numeric: tabular-nums; }
-#hint.quiet { background: var(--paper); font-weight: 600; font-size: 15px; white-space: nowrap; }
+#hint.quiet { background: var(--paper); font-size: 15px; white-space: nowrap; display: grid; gap: 5px; min-width: 216px; padding: 6px 12px 9px; }
+.gbar { position: relative; display: block; height: 22px; border-radius: 999px; background: #fff; border: 2px solid var(--ink); overflow: hidden; }
+.gbar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #7fd68b; border-right: 2px solid var(--ink); transition: width .3s; }
+.gbar b { position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; height: 100%; font-size: 13px; line-height: 1; }
+#hint .gbar svg.ic { width: 15px; height: 15px; margin: 0; vertical-align: 0; }
 #toast { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%) scale(.6); opacity: 0; pointer-events: none; font: 800 30px/1.1 var(--display); color: #fff; text-align: center; text-wrap: balance; width: 90vw; text-shadow: 0 3px 0 var(--ink), 0 -2px 0 var(--ink), 2px 0 0 var(--ink), -2px 0 0 var(--ink), 2px 2px 0 var(--ink), -2px 2px 0 var(--ink); transition: transform .25s cubic-bezier(.3, 1.6, .5, 1), opacity .25s; }
 #toast.on { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 
@@ -131,6 +135,7 @@ svg.ic { width: 20px; height: 20px; flex: none; display: block; }
   <div class="card">
     <h2>Paused</h2>
     <button class="btn plain" id="soundBtn" type="button">Sound: on</button>
+    <button class="btn plain" id="musicBtn" type="button">Music: on</button>
     <button class="btn danger" id="resetBtn" type="button">Start over</button>
     <button class="btn" id="resumeBtn" type="button">Keep farming</button>
   </div>
