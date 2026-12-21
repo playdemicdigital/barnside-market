@@ -462,22 +462,37 @@ export function makeMarketFloor(w, d) {
   return g;
 }
 
-/** Bouncing arrow that points down at the next thing to do. */
+const ARROW_BLUE = 0x1f6bff;
+
+/** Bouncing arrow that points down at the next thing to do. Unlit blue with a white outline. */
 export function makeArrow() {
-  return mesh([
-    P(cone(0.34, 0.5, 4), 0xffd23a, [0, 0, 0], [Math.PI, Math.PI / 4, 0]),
-    P(box(0.24, 0.42, 0.24), 0xffd23a, [0, 0.44, 0]),
-  ], { cast: false });
+  const geo = merge([
+    P(cone(0.42, 0.62, 4), 0xffffff, [0, 0, 0], [Math.PI, Math.PI / 4, 0]),
+    P(box(0.3, 0.52, 0.3), 0xffffff, [0, 0.55, 0]),
+  ]);
+  geo.translate(0, -0.25, 0); // centre it so the outline grows evenly
+  const g = new THREE.Group();
+  const outline = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide }));
+  outline.scale.setScalar(1.28);
+  const body = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: ARROW_BLUE }));
+  g.add(outline, body);
+  g.traverse(o => { o.renderOrder = 3; });
+  return g;
 }
 
 /** Flat arrow on the ground near the farmer that points toward a far-away goal. */
 export function makeGuide() {
   const shape = new THREE.Shape();
-  shape.moveTo(0, 0.55); shape.lineTo(0.42, 0); shape.lineTo(0.16, 0); shape.lineTo(0.16, -0.45);
-  shape.lineTo(-0.16, -0.45); shape.lineTo(-0.16, 0); shape.lineTo(-0.42, 0); shape.closePath();
+  shape.moveTo(0, 0.6); shape.lineTo(0.46, 0); shape.lineTo(0.18, 0); shape.lineTo(0.18, -0.5);
+  shape.lineTo(-0.18, -0.5); shape.lineTo(-0.18, 0); shape.lineTo(-0.46, 0); shape.closePath();
   const geo = new THREE.ShapeGeometry(shape);
   geo.rotateX(-Math.PI / 2); // lies flat, tip toward -z
-  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, opacity: 0.95 }));
-  m.renderOrder = 2;
-  return m;
+  const g = new THREE.Group();
+  const rim = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  rim.scale.set(1.4, 1, 1.28); rim.position.z = -0.02;
+  const body = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: ARROW_BLUE }));
+  body.position.y = 0.012;
+  g.add(rim, body);
+  g.traverse(o => { o.renderOrder = 2; });
+  return g;
 }

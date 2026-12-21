@@ -760,6 +760,7 @@ function addHelper(job) {
 // ================================================================ the farmer
 function updatePlayer(dt) {
   let mx = joy.x + (keys.right - keys.left), mz = joy.y + (keys.down - keys.up);
+  if (cut.on) mx = mz = 0; // cutscene: no walking until the camera is back
   const len = Math.hypot(mx, mz);
   player.moving = len > 0.12;
   if (player.moving) {
@@ -842,56 +843,85 @@ function transfer(px, pz) {
 const arrow = makeArrow(), guide = makeGuide();
 arrow.visible = guide.visible = false;
 scene.add(arrow, guide);
-let hint = { text: '', target: null, quiet: false }, hintT = 0;
+let hint = { html: '', target: null, quiet: false }, hintT = 0, shownHint = '', goalId = null;
 const at = (x, z, y = 2.6) => ({ x, z, y });
+/** The one thing to save up for. It only changes once it has been bought. */
+function currentGoal() {
+  if (!pads.has(goalId)) {
+    let best = null;
+    for (const p of pads.values()) if (!best || p.def.cost - p.paid < best.def.cost - best.paid) best = p;
+    goalId = best ? best.def.id : null;
+  }
+  return goalId ? pads.get(goalId) : null;
+}
+const tutorialDone = () => !!state.flags.collected || state.built.size > 0;
 function computeHint() {
   const f = state.flags;
-  if (!f.harvested) return { text: 'Walk through the wheat to harvest it', target: at(FIELDS.wheat.x, FIELDS.wheat.z, 2) };
-  if (!f.stocked && carry.has('wheat')) return { text: 'Carry it to the wheat stall', target: at(stalls.wheat.x, stalls.wheat.z, 3.6) };
-  if (queue[0]?.atTill && !attended()) return { text: 'Stand behind the counter to ring up customers', target: at(TILL.x, TILL.z, 2.4) };
-  let pile = 0;
-  for (const it of cashPile.items) pile += it.value;
-  const open = [...pads.values()].sort((a, b) => (a.def.cost - a.paid) - (b.def.cost - b.paid));
-  const next = open[0];
-  if (pile > 0 && (!f.collected || (next && state.money < next.def.cost - next.paid && (pile >= 12 || state.money + pile >= next.def.cost - next.paid)))) return { text: 'Collect your cash', target: at(CASH.x, CASH.z, 1.8) };
-  if (next && state.money >= next.def.cost - next.paid) return { text: `Stand on the pad: ${next.def.name}`, target: at(next.def.x, next.def.z, 1.6) };
-  for (const c of customers) {
-    if (c.state !== 'shop') continue;
-    const type = c.wants[c.wi].type, s = stalls[type];
-    if (s.pile.count) continue;
-    const name = PRODUCTS[type].name.toLowerCase();
-    if (carry.has(type)) return { text: `Stock the ${name} stall`, target: at(s.x, s.z, 3.6) };
-    const pen = Object.values(pens).find(p => p.product === type);
-    if (!pen) return { text: `Customers want ${name}. Harvest some`, target: at(FIELDS[type].x, FIELDS[type].z, 2) };
-    if (pen.tray.count) return { text: `Pick up the ${name}`, target: at(pen.tx, pen.tz, 2.2) };
-    if (!pen.feeder.count && !pen.animals.some(a => a.busy > 0)) {
-      return carry.has('wheat') ? { text: `${pen.def.feedName} are hungry. Fill the trough`, target: at(pen.fx, pen.fz, 2.2) }
-        : { text: `${pen.def.feedName} eat wheat. Harvest some for them`, target: at(FIELDS.wheat.x, FIELDS.wheat.z, 2) };
-    }
+  if (!tutorialDone()) {
+    // first steps, each shown once and in order
+    if (!f.harvested || (!f.stocked && !carry.has('wheat'))) return { html: 'Walk through the wheat to harvest it', target: at(FIELDS.wheat.x, FIELDS.wheat.z, 2.2) };
+    if (!f.stocked) return { html: 'Carry it to the wheat stall', target: at(stalls.wheat.x, stalls.wheat.z, 3.8) };
+    if (!f.sold) return { html: 'Stand behind the counter to ring up customers', target: at(TILL.x, TILL.z, 2.6) };
+    return { html: 'Walk over the cash to collect it', target: at(CASH.x, CASH.z, 2) };
   }
-  if (next) return { text: `Next: ${next.def.name} for ${next.def.cost - next.paid}`, target: null, quiet: true };
-  return { text: '', target: null };
+  const goal = currentGoal();
+  if (!goal) return { html: '', target: null };
+  const left = goal.def.cost - goal.paid;
+  if (state.money >= left) return { html: `Go to the pad: ${goal.def.name}`, target: at(goal.def.x, goal.def.z, 1.9) };
+  return { html: `Goal: ${goal.def.name}${ICON.cash}<b>${state.money}/${left}</b>`, target: null, quiet: true };
 }
+
+// ---------- cutscene: when the goal becomes affordable, the camera glides to its pad and back
+const cut = { on: false, t: 0, go: 1, x: 0, z: 0, pad: null };
+const CUT_HOLD = 1.2, CUT_BACK = 0.8;
+function maybeCutscene() {
+  if (cut.on || !tutorialDone()) return;
+  const goal = currentGoal();
+  if (!goal || state.money < goal.def.cost - goal.paid) return;
+  const seen = state.flags.shown || (state.flags.shown = {});
+  if (seen[goal.def.id]) return;
+  seen[goal.def.id] = 1;
+  const dist = Math.hypot(goal.def.x - player.x, goal.def.z - player.z);
+  if (dist < 5) return; // already standing next to it
+  Object.assign(cut, { on: true, t: 0, go: clamp(dist / 20, 0.7, 1.3), x: clamp(goal.def.x, -9, 9), z: goal.def.z + 1.2, pad: goal });
+  toast(`You can afford it: ${goal.def.name}!`);
+  sfx.goal();
+}
+/** Moves the camera target during a cutscene. Returns false when no cutscene is running. */
+function updateCutscene(dt) {
+  if (!cut.on) return false;
+  if (!state.paused) cut.t += dt;
+  const ease = k => k * k * (3 - 2 * k);
+  const t = cut.t, back = t - cut.go - CUT_HOLD;
+  const k = t < cut.go ? ease(t / cut.go) : back < 0 ? 1 : 1 - ease(Math.min(1, back / CUT_BACK));
+  const hx = clamp(player.x, -9, 9), hz = player.z;
+  camTarget.x = hx + (cut.x - hx) * k; camTarget.z = hz + (cut.z - hz) * k;
+  if (pads.has(cut.pad.def.id)) cut.pad.group.scale.setScalar(back < 0 && t > cut.go ? 1 + Math.abs(Math.sin((t - cut.go) * 7)) * 0.12 : 1);
+  if (back >= CUT_BACK) cut.on = false;
+  return true;
+}
+
 function updateGuide(dt) {
+  maybeCutscene();
   if ((hintT -= dt) <= 0) {
     hintT = 0.25;
     hint = computeHint();
     const el = $('hint');
-    if (el.textContent !== hint.text) el.textContent = hint.text;
+    if (shownHint !== hint.html) { shownHint = hint.html; el.innerHTML = hint.html; }
     el.classList.toggle('quiet', !!hint.quiet);
   }
   const t = hint.target;
   arrow.visible = !!t;
   guide.visible = false;
   if (!t) return;
-  arrow.position.set(t.x, t.y + Math.sin(state.time * 5) * 0.22, t.z);
+  arrow.position.set(t.x, t.y + Math.sin(state.time * 5) * 0.25, t.z);
   arrow.rotation.y += dt * 2.5;
   const dx = t.x - player.x, dz = t.z - player.z, d = Math.hypot(dx, dz);
-  if (d > 6) {
+  if (d > 6 && !cut.on) {
     guide.visible = true;
-    guide.position.set(player.x + dx / d * 1.5, floorY(player.x, player.z) + 0.09, player.z + dz / d * 1.5);
+    guide.position.set(player.x + dx / d * 1.6, floorY(player.x, player.z) + 0.1, player.z + dz / d * 1.6);
     guide.rotation.y = Math.atan2(-dx, -dz);
-    guide.material.opacity = 0.6 + Math.sin(state.time * 6) * 0.3;
+    guide.scale.setScalar(1 + Math.sin(state.time * 6) * 0.12);
   }
 }
 
@@ -1076,8 +1106,10 @@ function frame(dt) {
     updateGuide(dt);
     updateHud(dt);
   }
-  camTarget.x += (clamp(player.x, -9, 9) - camTarget.x) * Math.min(1, dt * 6);
-  camTarget.z += (player.z - camTarget.z) * Math.min(1, dt * 6);
+  if (!updateCutscene(dt)) {
+    camTarget.x += (clamp(player.x, -9, 9) - camTarget.x) * Math.min(1, dt * 6);
+    camTarget.z += (player.z - camTarget.z) * Math.min(1, dt * 6);
+  }
   camera.position.copy(camTarget).add(CAM_OFF);
   camera.lookAt(camTarget.x + CAM_LOOK.x, 0.6 + CAM_LOOK.y, camTarget.z - 1.2 + CAM_LOOK.z);
   updateLabels(state.paused ? 0 : dt);
@@ -1134,7 +1166,7 @@ function boot(data) {
   btn.disabled = false;
   btn.textContent = d && (d.built?.length || d.money) ? 'Keep farming' : 'Start farming';
   $('loadBar').hidden = true;
-  window.__game = { state, player, stalls, pens, fields, pads, customers, queue, helpers, get carry() { return carry; }, get cashPile() { return cashPile; }, joy, save, serialize, CAM_OFF, CAM_LOOK };
+  window.__game = { state, player, stalls, pens, fields, pads, customers, queue, helpers, get carry() { return carry; }, get cashPile() { return cashPile; }, joy, save, serialize, CAM_OFF, CAM_LOOK, cut };
 }
 
 resize();

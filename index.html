@@ -63,7 +63,9 @@ svg.ic { width: 20px; height: 20px; flex: none; display: block; }
 #menuBtn:active, .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
 #hint { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 62px); transform: translateX(-50%); max-width: min(92vw, 420px); text-align: center; text-wrap: balance; background: var(--sun); border: 2.5px solid var(--ink); border-radius: 16px; padding: 7px 14px; box-shadow: 0 3px 0 var(--ink); font: 800 16px/1.2 var(--display); pointer-events: none; transition: opacity .2s; }
 #hint:empty { opacity: 0; }
-#hint.quiet { background: var(--paper); font-weight: 600; font-size: 14px; }
+#hint svg.ic { display: inline-block; width: 18px; height: 18px; vertical-align: -4px; margin: 0 3px 0 8px; }
+#hint b { font-weight: 800; font-variant-numeric: tabular-nums; }
+#hint.quiet { background: var(--paper); font-weight: 600; font-size: 15px; white-space: nowrap; }
 #toast { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%) scale(.6); opacity: 0; pointer-events: none; font: 800 30px/1.1 var(--display); color: #fff; text-align: center; text-wrap: balance; width: 90vw; text-shadow: 0 3px 0 var(--ink), 0 -2px 0 var(--ink), 2px 0 0 var(--ink), -2px 0 0 var(--ink), 2px 2px 0 var(--ink), -2px 2px 0 var(--ink); transition: transform .25s cubic-bezier(.3, 1.6, .5, 1), opacity .25s; }
 #toast.on { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 

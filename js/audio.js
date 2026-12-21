@@ -34,5 +34,6 @@ export const sfx = {
   sale() { tone(880, 0.07, 'triangle', 0.1); tone(1320, 0.14, 'triangle', 0.1, 0, 0.07); },
   pay() { tone(760, 0.03, 'square', 0.025, 120); },
   full() { tone(190, 0.13, 'sawtooth', 0.05, -40); },
+  goal() { [659, 880, 1175].forEach((f, i) => tone(f, 0.16, 'triangle', 0.12, 0, i * 0.09)); },
   build() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.18, 'triangle', 0.13, 0, i * 0.075)); },
 };
