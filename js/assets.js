@@ -35,6 +35,21 @@ export const MANIFEST = {
   pine: { h: 3.6 },
   scarecrow: { h: 2.3 },
   compost: { h: 1.05 },
+  // second farm
+  sheep: { h: 0.95 },
+  beehive: { w: 3.4 },
+  bakery: { w: 3.6 },
+  pie_kitchen: { w: 3.6 },
+  carrot_plant: { h: 0.62 },
+  pumpkin_plant: { fit: 0.95 },
+  sunflower_plant: { h: 1.55 },
+  item_carrot: { fit: 0.5, rz: Math.PI / 2, ry: 0 },
+  item_pumpkin: { fit: 0.4 },
+  item_sunflower: { fit: 0.5, rz: Math.PI / 2, ry: 0 },
+  item_wool: { fit: 0.38 },
+  item_honey: { h: 0.4 },
+  item_bread: { w: 0.5 },
+  item_pie: { fit: 0.46 },
 };
 
 const store = {};
@@ -152,8 +167,15 @@ async function loadModel(name) {
   return { scene, animations };
 }
 
-export async function loadAll(onProgress) {
-  const names = Object.keys(MANIFEST);
+const asked = new Set();
+/** True once a model has been requested, whether or not it loaded. */
+export const tried = name => asked.has(name);
+
+/** Load the named models that have not been requested yet (each level lists the ones it needs). */
+export async function load(wanted, onProgress) {
+  const names = wanted.filter(n => MANIFEST[n] && !asked.has(n));
+  for (const n of names) asked.add(n);
+  if (!names.length) { onProgress?.(1); return; }
   let done = 0;
   await Promise.all(names.map(async name => {
     try {

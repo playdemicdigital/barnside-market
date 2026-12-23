@@ -42,6 +42,7 @@ export function merge(parts) {
   out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  out.userData.own = true; // built here (not a loaded model), so a level can free it when it is cleared
   return out;
 }
 
@@ -96,6 +97,14 @@ function itemGeo(type) {
     case 'cash': return merge([
       P(box(0.42, 0.06, 0.24), C.cash), P(box(0.12, 0.062, 0.245), C.cashLight),
     ]);
+    // plain stand-ins for the second farm's goods (normally replaced by loaded models)
+    case 'carrot': return merge([P(cone(0.1, 0.44, 7), 0xf08a2e, [0, 0, 0], [0, 0, Math.PI / 2]), P(cone(0.1, 0.18, 5), C.leaf, [0.28, 0, 0], [0, 0, -Math.PI / 2])]);
+    case 'pumpkin': return merge([P(sph(0.21), 0xe8792b, [0, 0, 0], [0, 0, 0], [1, 0.8, 1]), P(cyl(0.03, 0.04, 0.1, 5), C.leafDark, [0, 0.19, 0])]);
+    case 'sunflower': return merge([P(cyl(0.2, 0.2, 0.06, 10), 0xf4c430), P(cyl(0.1, 0.1, 0.08, 8), 0x7a4a22)]);
+    case 'wool': return merge([P(sph(0.2), C.white, [0, 0, 0], [0, 0, 0], [1, 0.85, 1])]);
+    case 'honey': return merge([P(cyl(0.14, 0.14, 0.3, 10), 0xf2b632), P(cyl(0.15, 0.15, 0.06, 10), C.red, [0, 0.18, 0])]);
+    case 'bread': return merge([P(box(0.46, 0.2, 0.26), 0xc98a45), P(box(0.4, 0.06, 0.22), 0xdba463, [0, 0.12, 0])]);
+    case 'pie': return merge([P(cyl(0.22, 0.18, 0.12, 12), 0xc9cdd3), P(cyl(0.2, 0.2, 0.06, 12), 0xe79a3c, [0, 0.08, 0])]);
   }
 }
 
@@ -103,9 +112,10 @@ function itemGeo(type) {
 export const ITEM = {
   wheat: { h: 0.26 }, tomato: { h: 0.33 }, egg: { h: 0.27 }, milk: { h: 0.44 },
   corn: { h: 0.23 }, berry: { h: 0.3 }, cash: { h: 0.065 },
+  carrot: { h: 0.21 }, pumpkin: { h: 0.36 }, sunflower: { h: 0.1 }, wool: { h: 0.34 }, honey: { h: 0.38 }, bread: { h: 0.27 }, pie: { h: 0.18 },
 };
 // how far each built-in shape's centre sits above its base
-const ITEM_LIFT = { wheat: 0.125, tomato: 0.16, egg: 0.05, milk: 0.15, corn: 0.11, berry: 0.06, cash: 0.03 };
+const ITEM_LIFT = { wheat: 0.125, tomato: 0.16, egg: 0.05, milk: 0.15, corn: 0.11, berry: 0.06, cash: 0.03, carrot: 0.1, pumpkin: 0.17, sunflower: 0.03, wool: 0.17, honey: 0.15, bread: 0.1, pie: 0.06 };
 for (const k of Object.keys(ITEM)) {
   ITEM[k].geo = itemGeo(k);
   ITEM[k].geo.translate(0, ITEM_LIFT[k], 0); // every item rests on y = 0
@@ -242,6 +252,19 @@ export const CROP = {
       P(sph(0.05, 5, 4), C.white, [0.16, 0.3, -0.06]),
     ]),
   },
+  // stand-ins for the second farm's crops (normally replaced by loaded models)
+  carrot: {
+    base: merge([P(box(0.34, 0.06, 0.34), C.soilDark, [0, 0.03, 0])]),
+    top: merge([P(cone(0.09, 0.2, 6), 0xf08a2e, [0, 0.08, 0], [Math.PI, 0, 0]), P(sph(0.2, 7, 5), C.leaf, [0, 0.36, 0], [0, 0, 0], [1, 1.2, 1])]),
+  },
+  pumpkin: {
+    base: merge([P(sph(0.3, 8, 6), C.leaf, [0, 0.08, 0], [0, 0, 0], [1.3, 0.3, 1.3])]),
+    top: merge([P(sph(0.3, 9, 7), 0xe8792b, [0, 0.26, 0], [0, 0, 0], [1, 0.8, 1]), P(cyl(0.04, 0.05, 0.14, 5), C.leafDark, [0, 0.54, 0])]),
+  },
+  sunflower: {
+    base: merge([P(cyl(0.04, 0.05, 1.1, 6), C.leaf, [0, 0.55, 0]), P(box(0.4, 0.03, 0.14), C.leafDark, [0.16, 0.5, 0], [0, 0, 0.5])]),
+    top: merge([P(cyl(0.26, 0.26, 0.06, 10), 0xf4c430, [0, 1.15, 0.05], [Math.PI / 2.4, 0, 0]), P(cyl(0.12, 0.12, 0.08, 8), 0x7a4a22, [0, 1.16, 0.08], [Math.PI / 2.4, 0, 0])]),
+  },
 };
 
 // ---------------------------------------------------------------- structures
@@ -325,6 +348,15 @@ export function makePen(kind, w, d, shelter = true) {
   return g;
 }
 
+/** Stand-in workshop (used only if its model fails to load): a small hut with a coloured roof. */
+export function makeHut(accent) {
+  return mesh([
+    P(box(3.0, 1.6, 2.4), C.cream, [0, 0.8, 0]),
+    P(box(3.4, 0.16, 1.7), accent, [0, 1.95, 0.62], [0.5, 0, 0]), P(box(3.4, 0.16, 1.7), accent, [0, 1.95, -0.62], [-0.5, 0, 0]),
+    P(box(0.7, 1.1, 0.06), C.woodDark, [0, 0.55, 1.22]), P(box(0.4, 0.9, 0.4), 0x8a8a8a, [0.9, 2.3, -0.3]),
+  ], { receive: true });
+}
+
 export function makeTrough() {
   return mesh([
     P(box(1.5, 0.1, 0.8), C.woodDark, [0, 0.3, 0]),
@@ -378,7 +410,7 @@ export function makeScenery(L, { trees = true, barn = true, treeSpots = [] } = {
   // paths and soil patches (kept slightly above the grass)
   flat.push(P(box(2.6, 0.03, L.zMax - L.marketZ1 + 1), C.dirt, [0, 0.015, (L.zMax + L.marketZ1) / 2 - 0.5]));
   flat.push(P(box(60, 0.03, 2.8), C.dirt, [0, 0.012, L.laneZ]));
-  for (const z of [3, 11.5, 19]) flat.push(P(box(9, 0.03, 1.4), C.dirt, [0, 0.014, z]));
+  for (const z of L.rows) flat.push(P(box(9, 0.03, 1.4), C.dirt, [0, 0.014, z]));
   for (let i = 0; i < 46; i++) {
     r(); r(); r(); // (the lawn texture replaced the old dark patches; keep the random sequence so trees stay put)
   }
@@ -392,12 +424,15 @@ export function makeScenery(L, { trees = true, barn = true, treeSpots = [] } = {
     deco.push(P(cone(0.95 * s, 1.5 * s, 7), dark ? 0x3f9a4a : 0x55b356, [x, 1.5 * s, z]));
     deco.push(P(cone(0.7 * s, 1.2 * s, 7), dark ? 0x4aa855 : 0x66c263, [x, 2.35 * s, z]));
   };
-  for (let i = 0; i < 90; i++) {
-    const x = (r() - 0.5) * 64, z = -34 + r() * 72;
+  // a band of trees all the way round; bigger farms get proportionally more
+  const z0 = Math.min(-34, L.zMin - 17), span = Math.max(72, L.zMax + 16 - z0);
+  for (let i = 0; i < Math.round(90 * span / 72); i++) {
+    const x = (r() - 0.5) * 64, z = z0 + r() * span;
     const inside = Math.abs(x) < L.xMax + 1.6 && z > L.zMin - 2.2 && z < L.zMax + 1.8;
     const onLane = Math.abs(z - L.laneZ) < 2.6;
     if (inside || onLane) continue;
     if (Math.abs(x + 17.5) < 4.5 && Math.abs(z - 14) < 5) continue; // keep the barn clear
+    if (z > L.zMax && z < L.zMax + 11 && Math.abs(x) < L.xMax + 4) continue; // nothing tall between the camera and the last row
     const s = 0.9 + r() * 0.8;
     treeSpots.push({ x, z, s, kind: r() > 0.5 ? 0 : 1, ry: r() * 6.28 });
     if (trees) tree(x, z, s);
@@ -445,18 +480,19 @@ export function makeScenery(L, { trees = true, barn = true, treeSpots = [] } = {
 }
 
 /** Checker-tiled floor for the market square. */
-export function makeMarketFloor(w, d) {
+export function makeMarketFloor(w, d, tiles = ['#efe1cd', '#e7d6be'], curbColor = 0xd6c0a2) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 64;
   const c = cv.getContext('2d');
-  c.fillStyle = '#efe1cd'; c.fillRect(0, 0, 64, 64);
-  c.fillStyle = '#e7d6be'; c.fillRect(0, 0, 32, 32); c.fillRect(32, 32, 32, 32);
+  c.fillStyle = tiles[0]; c.fillRect(0, 0, 64, 64);
+  c.fillStyle = tiles[1]; c.fillRect(0, 0, 32, 32); c.fillRect(32, 32, 32, 32);
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(w / 4, d / 4);
   tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter;
   const g = new THREE.Group();
   const floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, d), new THREE.MeshLambertMaterial({ map: tex }));
+  floor.geometry.userData.own = floor.material.userData.own = true;
   floor.position.y = 0.03; floor.receiveShadow = true;
-  const curb = mesh([P(box(w + 0.5, 0.05, d + 0.5), 0xd6c0a2, [0, 0.022, 0])], { cast: false, receive: true });
+  const curb = mesh([P(box(w + 0.5, 0.05, d + 0.5), curbColor, [0, 0.022, 0])], { cast: false, receive: true });
   g.add(curb, floor);
   return g;
 }

@@ -6,11 +6,22 @@ Play it: https://playdemicdigital.github.io/barnside-market/
 
 Drag anywhere to walk. Harvest crops by walking through them, carry them to the matching stall,
 ring up customers at the counter, collect the cash and stand on a pad to build something new.
+Build everything on a farm to open the next one on the level map.
+
+## Adding a level
+
+Add an entry to `LEVELS` in `js/levels.js` (copy an existing one). The file's header comment lists
+what a pad can do. List the models the level needs in its `models` array.
+
+Testing shortcut: on the level map, tap the title "Choose a farm" seven times to open every level.
 
 ## Layout
 
 - `index.html` – page, HUD and styles
-- `js/main.js` – game logic (world, customers, helpers, save)
+- `js/main.js` – game logic (world, customers, helpers, save, menus)
+- `js/levels.js` – the levels: map, products, stations and the list of pads for each farm
+- `js/menu.js` – the scrolling level map
+- `js/nav.js` – grid pathfinding for customers and helpers
 - `js/build.js` – built-in shapes (fences, pads, fallbacks for every model)
 - `js/assets.js` – model list and loader
 - `js/audio.js` – synthesised sound effects and the music player
